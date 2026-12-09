@@ -1,0 +1,5 @@
+[
+  {"action": "load_snapshot", "path": "poke.sna"},
+  {"action": "run_frames", "frames": 3},
+  {"action": "memory_read", "addr": 40000, "len": 1}
+]

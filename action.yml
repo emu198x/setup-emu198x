@@ -1,0 +1,77 @@
+name: Set up Emu198x
+description: >-
+  Install Emu198x emulators for 1980s home computers and consoles, put them
+  on the PATH, and stage the ROMs they need.
+author: Steve Hill
+branding:
+  icon: monitor
+  color: gray-dark
+
+inputs:
+  machines:
+    description: >-
+      The machines to install, separated by spaces: `spectrum`, `c64`, `nes`,
+      `amiga` and so on. Each becomes an `emu198x-<machine>` command.
+    required: true
+  version:
+    description: >-
+      The release to install: `latest`, or a version such as `0.53.3`. Pin a
+      version where the output must not change under you.
+    default: latest
+  sha256:
+    description: >-
+      SHA-256 digests the release archives for this runner must have, one
+      `machine=digest` per line. A machine without one is checked against
+      the digest the release publishes.
+    default: ''
+  roms-dir:
+    description: >-
+      A folder of ROM images, laid out as the emulators expect, such as
+      `sinclair-zx-spectrum-48k/48.rom`. Its contents are copied to where
+      the emulators look. Fill it however you like before this step.
+    default: ''
+  roms:
+    description: >-
+      ROM images small enough to keep in a secret, one `path=base64` per
+      line. A line whose data is empty is skipped.
+    default: ''
+  require-known-roms:
+    description: >-
+      Fail when a staged ROM the action recognises is not the official
+      image. By default that is a warning.
+    default: 'false'
+  token:
+    description: Token for reading the latest release when `version` is `latest`.
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The release tag that was installed.
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: The folder holding the emulator binaries, already on the PATH.
+    value: ${{ steps.install.outputs.path }}
+  roms:
+    description: The folder ROMs are staged in.
+    value: ${{ steps.roms.outputs.roms }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the machines
+      id: install
+      shell: bash
+      env:
+        INPUT_MACHINES: ${{ inputs.machines }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_SHA256: ${{ inputs.sha256 }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/setup.sh" install
+    - name: Stage ROMs
+      id: roms
+      shell: bash
+      env:
+        INPUT_ROMS_DIR: ${{ inputs.roms-dir }}
+        INPUT_ROMS: ${{ inputs.roms }}
+        INPUT_REQUIRE_KNOWN_ROMS: ${{ inputs.require-known-roms }}
+      run: bash "$GITHUB_ACTION_PATH/setup.sh" roms

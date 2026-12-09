@@ -1,0 +1,195 @@
+name: CI
+
+# The action is its own test. No job has a real ROM: the fixture is a
+# snapshot that never calls the ROM, run against 16K of zeros.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Script lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the install script
+        run: shellcheck setup.sh
+
+  workflows:
+    name: Workflows
+    uses: stevehill1981/198x-workflows/.github/workflows/workflow-lint.yml@v1
+
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    uses: stevehill1981/198x-workflows/.github/workflows/pr-title.yml@v1
+
+  run:
+    name: Install and run (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+          - macos-15-intel
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: asm198x/setup-asm198x@v1
+        with:
+          version: 0.0.92
+      - name: Make the fixture snapshot and a blank ROM folder
+        shell: bash
+        run: |
+          asm198x --dialect pasmonext --sna tests/poke.asm -o tests/poke.sna
+          mkdir -p blank/sinclair-zx-spectrum-48k
+          head -c 16384 /dev/zero > blank/sinclair-zx-spectrum-48k/48.rom
+      - name: Install two machines
+        id: bare
+        uses: ./
+        with:
+          machines: spectrum nes
+          version: 0.53.3
+      # The control: with no ROM staged, the Spectrum must refuse to start.
+      - name: Run with no ROM staged
+        id: norom
+        continue-on-error: true
+        shell: bash
+        working-directory: tests
+        run: emu198x-spectrum --script script.json
+      - name: Require the run with no ROM to have failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.norom.outcome }}
+          VERSION: ${{ steps.bare.outputs.version }}
+        run: |
+          [ "$OUTCOME" = failure ]
+          [ "$VERSION" = v0.53.3 ]
+          emu198x-nes --help > /dev/null
+      - name: Stage the blank ROM folder
+        uses: ./
+        with:
+          machines: spectrum
+          version: 0.53.3
+          roms-dir: blank
+      - name: Run the fixture
+        shell: bash
+        working-directory: tests
+        run: |
+          python="$(command -v python3 || command -v python)"
+          emu198x-spectrum --script script.json | "$python" check.py
+
+  secret:
+    name: Stage a ROM from text
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: asm198x/setup-asm198x@v1
+        with:
+          version: 0.0.92
+      - name: Make the fixture snapshot and encode a blank ROM
+        id: blank
+        run: |
+          asm198x --dialect pasmonext --sna tests/poke.asm -o tests/poke.sna
+          echo "data=$(head -c 16384 /dev/zero | base64 -w 0)" >> "$GITHUB_OUTPUT"
+      # The second line has no data, as an unset secret would leave it.
+      - uses: ./
+        with:
+          machines: spectrum
+          version: 0.53.3
+          roms: |
+            sinclair-zx-spectrum-48k/48.rom=${{ steps.blank.outputs.data }}
+            commodore-c64/kernal.rom=
+      - name: Run the fixture
+        working-directory: tests
+        run: emu198x-spectrum --script script.json | python3 check.py
+      - name: Require the line with no data to have been skipped
+        run: '[ ! -e "$HOME/.emu198x/roms/commodore-c64" ]'
+
+  official:
+    name: Refuse an unofficial ROM when asked to
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Make a blank ROM folder
+        run: |
+          mkdir -p blank/sinclair-zx-spectrum-48k
+          head -c 16384 /dev/zero > blank/sinclair-zx-spectrum-48k/48.rom
+      - name: Stage it with the check enforced
+        id: strict
+        continue-on-error: true
+        uses: ./
+        with:
+          machines: spectrum
+          version: 0.53.3
+          roms-dir: blank
+          require-known-roms: true
+      - name: Require the blank ROM to have been refused
+        env:
+          OUTCOME: ${{ steps.strict.outcome }}
+        run: '[ "$OUTCOME" = failure ]'
+
+  digest:
+    name: Hold a release to a digest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Accept the archive's real digest
+        uses: ./
+        with:
+          machines: spectrum
+          version: 0.53.3
+          sha256: spectrum=f795e2237eff84d9d6d517cba73948be21e25c2ab1dd4936297ec9d29333762d
+      # The control: the same check must refuse a digest that is wrong.
+      - name: Offer a wrong digest
+        id: wrong
+        continue-on-error: true
+        uses: ./
+        with:
+          machines: spectrum
+          version: 0.53.3
+          sha256: spectrum=0000000000000000000000000000000000000000000000000000000000000000
+      - name: Require the wrong digest to have been refused
+        env:
+          OUTCOME: ${{ steps.wrong.outcome }}
+        run: '[ "$OUTCOME" = failure ]'
+
+  latest:
+    name: Install the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          machines: nes
+      - run: emu198x-nes --help > /dev/null
