@@ -27,7 +27,9 @@ recognises. Nothing here emulates; the emulators are `emu198x/emu198x`.
 - Run `shellcheck setup.sh` and `actionlint` before pushing.
 - Inputs only gain defaults that keep existing callers unchanged. Changing
   what an input means, or removing one, is a new major version.
-- Callers pin `@v1`, a moving tag. Release by tagging `vX.Y.Z` and moving
-  `v1` to it; never move a `vX.Y.Z` tag.
+- Callers pin `@v1`, a moving tag. Merging to `main` releases: once CI
+  passes there, `release.yml` tags the next `vX.Y.Z` and moves `v1` to it.
+  `feat` is a minor version; `fix`, `perf`, `revert` and `refactor` a patch;
+  other types release nothing. Never move a `vX.Y.Z` tag.
 - When Emu198x changes its release archive names, its checksum files or
   where it looks for ROMs, this action changes with it.
