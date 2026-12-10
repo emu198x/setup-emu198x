@@ -27,6 +27,9 @@ recognises. Nothing here emulates; the emulators are `emu198x/emu198x`.
 - Run `shellcheck setup.sh` and `actionlint` before pushing.
 - Inputs only gain defaults that keep existing callers unchanged. Changing
   what an input means, or removing one, is a new major version.
+- `main` is protected: changes arrive by pull request and merge by rebase.
+  Pull requests run the Linux jobs; a push to `main` runs every runner type,
+  and a release waits for that run to pass.
 - Callers pin `@v1`, a moving tag. Merging to `main` releases: once CI
   passes there, `release.yml` tags the next `vX.Y.Z` and moves `v1` to it.
   `feat` is a minor version; `fix`, `perf`, `revert` and `refactor` a patch;

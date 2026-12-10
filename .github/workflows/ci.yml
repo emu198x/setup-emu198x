@@ -42,13 +42,15 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      # Pull requests run on Linux only, as across the family: GitHub's
+      # macOS and Windows runners are too scarce to gate a merge on. A push
+      # to main runs every runner type, and the release waits for this
+      # workflow to pass there, so nothing ships that fails on one of them.
       matrix:
-        os:
-          - ubuntu-latest
-          - ubuntu-24.04-arm
-          - macos-latest
-          - macos-15-intel
-          - windows-latest
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["ubuntu-latest", "ubuntu-24.04-arm"]'
+          || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "macos-15-intel", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
