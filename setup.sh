@@ -91,7 +91,9 @@ install_machine() {
     || fail "$archive from $tag has SHA-256 $actual, not the expected $expected"
 
   case "$archive" in
-    *.zip) unzip -q -o "$dir/download/$archive" -d "$dir/download/$machine" ;;
+    # Windows' own tar reads ZIP archives; its runners no longer have unzip,
+    # and the tar Git Bash finds first cannot.
+    *.zip) "${SYSTEMROOT:?}/System32/tar.exe" -xf "$dir/download/$archive" -C "$dir/download/$machine" ;;
     *) tar -xzf "$dir/download/$archive" -C "$dir/download/$machine" ;;
   esac
   binary="$(find "$dir/download/$machine" -type f \( -name "$tool" -o -name "$tool.exe" \) | head -n 1)"
