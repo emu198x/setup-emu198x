@@ -8,6 +8,8 @@ set -euo pipefail
 
 REPO=emu198x/emu198x
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The last release with Intel Mac archives.
+LAST_INTEL_MAC=0.71.0
 KNOWN_ROMS=${KNOWN_ROMS:-$HERE/known-roms.tsv}
 
 fail() {
@@ -73,8 +75,11 @@ install_machine() {
   [ "$RUNNER_OS" = Windows ] && archive="$tool-$triple.zip"
   base="https://github.com/$REPO/releases/download/$tag"
   mkdir -p "$dir/download/$machine" "$dir/bin"
-  fetch "$base/$archive" "$dir/download/$archive" \
-    || fail "release $tag has no $archive; is \`$machine\` a machine it ships?"
+  if ! fetch "$base/$archive" "$dir/download/$archive"; then
+    [ "$triple" = x86_64-apple-darwin ] \
+      && fail "could not download $archive from release $tag. The last release for Intel Macs is $LAST_INTEL_MAC: set \`version\` to that or an older one, or use an Apple silicon runner"
+    fail "release $tag has no $archive; is \`$machine\` a machine it ships?"
+  fi
 
   # The caller's digest pins the exact bytes. Without one, the archive must
   # at least match the digest the release itself publishes.

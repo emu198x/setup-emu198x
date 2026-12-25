@@ -21,7 +21,8 @@ action downloads the release built for the runner and checks it against a
 SHA-256 digest.
 
 It runs on GitHub's Linux, macOS and Windows runners, on x86-64 and, for
-Linux and macOS, ARM64.
+Linux and macOS, ARM64. The last release for Intel Macs is 0.71.0, so an Intel
+runner needs `version` set to that or an older one.
 
 ## ROMs
 
